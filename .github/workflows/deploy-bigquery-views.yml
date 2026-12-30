@@ -19,7 +19,12 @@ on:
     branches: [main]
     paths:
       - 'analytics/bigquery-views.sql'
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      check_only:
+        description: Only compare the live views with the repo, change nothing
+        type: boolean
+        default: false
 
 jobs:
   deploy:
@@ -43,7 +48,15 @@ jobs:
           sed -e "s/PROJECT_ID/${PROJECT_ID}/g" -e "s/DATASET_ID/${DATASET_ID}/g" \
             analytics/bigquery-views.sql > /tmp/bigquery-views.rendered.sql
 
+      # Logs any hand-edited view before it is overwritten, so it can be recovered.
+      - name: Compare live views with the repo
+        env:
+          PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+          DATASET_ID: ${{ secrets.GCP_BQ_DATASET_ID }}
+        run: python3 analytics/check_views.py analytics/bigquery-views.sql
+
       - name: Apply views to BigQuery
+        if: ${{ !inputs.check_only }}
         env:
           PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
         run: |
